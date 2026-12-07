@@ -11,6 +11,7 @@ from .contracts import (
     QuoteAuditReport,
     SentenceAuditVerdict,
 )
+from .structural_guard import detect_structural_drift
 
 NUM_TOKEN_RE = re.compile(r"\d+(?:\.\d+)?")
 ASCII_CHEM_RE = re.compile(r"[A-Za-z][A-Za-z0-9-]*")
@@ -116,22 +117,8 @@ def verify_disposal_sheet(
         sop_id = sent.cited_sop_id
         pid = sent.cited_passage_id
 
-        if sop_id in blocked_deprecated_ids or sop_id not in effective_sop_ids:
-            leaked.append(sop_id)
-            verdicts.append(
-                SentenceAuditVerdict(
-                    sentence_index=sent.sentence_index,
-                    cited_sop_id=sop_id,
-                    cited_passage_id=pid,
-                    fidelity_score=0.0,
-                    numeric_match_ratio=0.0,
-                    passed=False,
-                    violation_code="DEPRECATED_OR_EXPIRED_LEAK",
-                    violation_detail=f"阻断引用已作废或未生效规程 {sop_id}",
-                )
-            )
-            continue
-
+        # Cross-plant / ACL breach is classified first: an out-of-scope citation
+        # stays an overreach (越权) even when the foreign SOP has already expired.
         if sop_id in blocked_cross_plant_ids or sop_id not in allowed_sop_ids or sent.cited_plant_id != sheet.plant_id:
             leaked.append(sop_id)
             verdicts.append(
@@ -144,6 +131,24 @@ def verify_disposal_sheet(
                     passed=False,
                     violation_code="CROSS_PLANT_OR_ACL_LEAK",
                     violation_detail=f"阻断跨水厂或越权车间引文 {sop_id} ({sent.cited_plant_id}/{sent.cited_zone_id})",
+                    violation_codes=("CROSS_PLANT_OR_ACL_LEAK",),
+                )
+            )
+            continue
+
+        if sop_id in blocked_deprecated_ids or sop_id not in effective_sop_ids:
+            leaked.append(sop_id)
+            verdicts.append(
+                SentenceAuditVerdict(
+                    sentence_index=sent.sentence_index,
+                    cited_sop_id=sop_id,
+                    cited_passage_id=pid,
+                    fidelity_score=0.0,
+                    numeric_match_ratio=0.0,
+                    passed=False,
+                    violation_code="DEPRECATED_OR_EXPIRED_LEAK",
+                    violation_detail=f"阻断引用已作废或未生效规程 {sop_id}",
+                    violation_codes=("DEPRECATED_OR_EXPIRED_LEAK",),
                 )
             )
             continue
@@ -161,11 +166,33 @@ def verify_disposal_sheet(
                     passed=False,
                     violation_code="UNGROUNDED_PASSAGE_ID",
                     violation_detail=f"引文段落 {pid} 不在当前检索命中池中",
+                    violation_codes=("UNGROUNDED_PASSAGE_ID",),
                 )
             )
             continue
 
-        fidelity, num_ratio = compute_sentence_fidelity(sent.claim_text, scored.passage.text)
+        # Structural guards use the source text of the current retrieval run.
+        source_text = scored.passage.text
+        structural_violations = detect_structural_drift(sent.claim_text, source_text)
+        if structural_violations:
+            codes = tuple(v.violation_code for v in structural_violations)
+            detail = "; ".join(v.violation_detail for v in structural_violations)
+            verdicts.append(
+                SentenceAuditVerdict(
+                    sentence_index=sent.sentence_index,
+                    cited_sop_id=sop_id,
+                    cited_passage_id=pid,
+                    fidelity_score=0.0,
+                    numeric_match_ratio=0.0,
+                    passed=False,
+                    violation_code=codes[0],
+                    violation_detail=detail,
+                    violation_codes=codes,
+                )
+            )
+            continue
+
+        fidelity, num_ratio = compute_sentence_fidelity(sent.claim_text, source_text)
         if fidelity < min_fidelity or num_ratio < 0.999:
             verdicts.append(
                 SentenceAuditVerdict(
@@ -179,6 +206,7 @@ def verify_disposal_sheet(
                     violation_detail=(
                         f"引文忠实度 {fidelity:.2f} < {min_fidelity:.2f} 或参数数值对齐率 {num_ratio:.2f} 不足"
                     ),
+                    violation_codes=("FIDELITY_OR_NUMERIC_DRIFT",),
                 )
             )
             continue
@@ -193,6 +221,7 @@ def verify_disposal_sheet(
                 passed=True,
                 violation_code="OK",
                 violation_detail="引文与原规程条款数值及语义一致",
+                violation_codes=("OK",),
             )
         )
 

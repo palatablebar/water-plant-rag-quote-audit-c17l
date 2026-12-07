@@ -145,6 +145,52 @@ class TestWaterRagEvidence(unittest.TestCase):
         self.assertEqual(receipt.status, "OOD_REJECTED")
         self.assertEqual(receipt.disposal_sentences, ())
 
+    def test_cross_plant_overreach_recorded_in_ledger_even_if_expired(self) -> None:
+        """A cross-plant citation is journaled as overreach regardless of the foreign SOP expiry."""
+        from water_plant_rag.quote_fidelity_auditor import DisposalSentence, DisposalSheet
+
+        acl_dec = self.acl.filter_sops("CHEMIST_NORTH_CHL", "WP-NORTH", self.sops)
+        tl_res = self.timeline.filter_by_effective_time(
+            list(acl_dec.allowed_sops), "2026-07-15T08:30:00Z"
+        )
+        ret = self.finder.retrieve("余氯 Cl2 低于 0.40 mg/L", list(tl_res.effective_sops))
+        forged = DisposalSheet(
+            plant_id="WP-NORTH",
+            role_id="CHEMIST_NORTH_CHL",
+            query_ts="2026-07-15T08:30:00Z",
+            config_hash="evd-h1",
+            summary_title="cross plant overreach",
+            sentences=(
+                DisposalSentence(
+                    sentence_index=1,
+                    claim_text="东湖超滤膜 TMP 升至 110 kPa 时投加 NaClO 120 mg/L",
+                    cited_sop_id="SOP-WP-EAST-MEM-01",
+                    cited_passage_id="P-EAST-MEM-01-A",
+                    cited_plant_id="WP-EAST",
+                    cited_zone_id="Z-MEM",
+                    clause_no="7.1",
+                ),
+            ),
+        )
+        audit = self.auditor.audit_existing_sheet(forged, acl_dec, tl_res, ret)
+        self.assertFalse(audit.passed)
+        receipt = self.evidence.record_disposal_receipt(
+            session_id="S-CROSS",
+            raw_query="跨厂引文",
+            expanded_query="跨厂引文",
+            acl_decision=acl_dec,
+            timeline_result=tl_res,
+            audit_report=audit,
+            retrieval_status=ret.status,
+        )
+        self.assertEqual(receipt.status, "QUOTE_AUDIT_BLOCKED")
+        self.assertIn("SOP-WP-EAST-MEM-01", receipt.leaked_sop_ids)
+        self.assertIn("CROSS_PLANT_OR_ACL_LEAK", receipt.audit_verdict_codes)
+        self.assertIn("越权", receipt.blocked_reason)
+        # The overreach proof is queryable from the SQLite WAL ledger.
+        persisted = self.evidence.list_recent(limit=1)[0]
+        self.assertIn("CROSS_PLANT_OR_ACL_LEAK", persisted["audit_verdict_codes"])
+
 
 if __name__ == "__main__":
     unittest.main()

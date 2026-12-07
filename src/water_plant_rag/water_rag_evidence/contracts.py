@@ -47,6 +47,8 @@ class DisposalEvidenceReceipt:
     audit_passed: bool
     overall_fidelity: float
     leaked_sop_ids: tuple[str, ...]
+    audit_verdict_codes: tuple[str, ...]
+    blocked_reason: str
     created_at: str
 
     def to_dict(self) -> dict[str, Any]:

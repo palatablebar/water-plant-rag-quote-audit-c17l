@@ -100,6 +100,10 @@ class WaterPlantRagPipeline:
             timeline_result=timeline_result,
             retrieval_outcome=retrieval,
         )
+        condensed_advice = [
+            advice.to_dict()
+            for advice in self.quote_auditor.condense_retrieval_advice(retrieval)
+        ]
         receipt = self.evidence_journal.record_disposal_receipt(
             session_id=session_id,
             raw_query=raw_query,
@@ -155,6 +159,13 @@ class WaterPlantRagPipeline:
                 "audit_passed": audit_report.passed,
                 "overall_fidelity": audit_report.overall_fidelity,
                 "sentences": list(receipt.disposal_sentences),
+            },
+            "duty_advice": {
+                "source_of_truth": "CURRENT_RETRIEVAL_PASSAGES",
+                "items": condensed_advice,
+                "full_text_fallback_count": sum(
+                    1 for item in condensed_advice if item["is_full_text_fallback"]
+                ),
             },
         }
 

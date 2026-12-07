@@ -8,7 +8,7 @@
 2. **水厂权限前置裁剪 (`plant_zone_acl_filter`)**：核验请求角色所属 `allowed_plants`、`allowed_zones` 与 `clearance` 等级，跨厂或越权车间 SOP 在进入检索前即被剔除并记入拒绝列表；同时校验调用方 `expected_config_hash`。
 3. **生效时点与时间窗校验 (`sop_effective_timeline`)**：校验同一 `(plant_id, process_code)` 下的 `ACTIVE` 规程无重叠时间窗，并按半开区间 `[valid_from, valid_to)` 屏蔽已废止或未生效 SOP。
 4. **混合检索与 OOD 拒识 (`turbidity_passage_finder`)**：在合法且生效的条款集合内执行 BM25 + 64 维特征哈希余弦相似度混合打分，采用 max-shift Softmax 归一化，并通过校准亥姆霍兹自由能拦截非水厂问询。
-5. **逐句引文忠实度审计 (`quote_fidelity_auditor`)**：生成带 `[sop_id|条款号]` 锚定的处置单，逐句核验引文是否越权、是否引用作废 SOP，以及关键数值（投加量、浊度、余氯限值）是否与原条款完全一致。
+5. **逐句引文忠实度审计 (`quote_fidelity_auditor`)**：生成带 `[sop_id|条款号]` 锚定的处置单，逐句核验引文是否越权、是否引用作废 SOP，以及关键数值（投加量、浊度、余氯限值）是否与**本次检索排序所用原文**完全一致。结构守卫强制拦截四类语义漂移：比较方向反转（`DIRECTION_REVERSAL`）、工程单位错用/缺失（`UNIT_MISMATCH`）、禁令遗漏（`PROHIBITION_DROP`）、区间端点少引或颠倒（`RANGE_ENDPOINT_DROP` / `RANGE_ENDPOINT_REVERSAL`）。跨厂引文即使已过期也优先判为越权（`CROSS_PLANT_OR_ACL_LEAK`）。值班缩简建议仅在全部操作条件保留时成立，存疑时回退为带锚点的完整原文。
 6. **WAL 乐观锁版本管理 (`water_sop_registry_db`)**：基于 `PRAGMA journal_mode=WAL` 与 `BEGIN IMMEDIATE` 完成 SOP 发布、废止和回滚，更新 `water_config_state` 并发起 `config_hash` 广播。
 7. **溯源凭证与原子导出 (`water_rag_evidence`)**：沉淀完整处置台账与拦截证明，支持 `tempfile` + `os.fsync` + `os.replace` 原子 JSON 文件导出。
 

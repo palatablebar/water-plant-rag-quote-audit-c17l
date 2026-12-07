@@ -144,6 +144,14 @@ class WaterRagEvidenceService:
             audit_passed=audit_report.passed,
             overall_fidelity=audit_report.overall_fidelity,
             leaked_sop_ids=audit_report.leaked_sop_ids,
+            audit_verdict_codes=tuple(
+                dict.fromkeys(
+                    code
+                    for verdict in audit_report.verdicts
+                    for code in verdict.violation_codes
+                )
+            ),
+            blocked_reason=audit_report.blocked_reason,
             created_at=utc_now_iso(),
         )
         self._receipts.append(receipt)

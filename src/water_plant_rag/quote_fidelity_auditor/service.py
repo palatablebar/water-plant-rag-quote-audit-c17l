@@ -7,6 +7,7 @@ from ..sop_effective_timeline.contracts import TimelineFilterResult
 from ..turbidity_passage_finder.contracts import RetrievalOutcome
 from .contracts import DisposalSheet, QuoteAuditReport
 from .fidelity_verifier import compose_grounded_sheet, verify_disposal_sheet
+from .safe_condenser import CondensedAdvice, audit_draft_condensation, safe_condense_passage
 
 
 class QuoteFidelityAuditorService:
@@ -56,4 +57,39 @@ class QuoteFidelityAuditorService:
             blocked_deprecated_ids=blocked_deprecated,
             blocked_cross_plant_ids=blocked_cross_plant,
             min_fidelity=self.min_fidelity,
+        )
+
+    def condense_retrieval_advice(
+        self,
+        retrieval_outcome: RetrievalOutcome,
+    ) -> tuple[CondensedAdvice, ...]:
+        """Shrink each retrieved passage into on-duty advice, keeping full text when in doubt."""
+        return tuple(
+            safe_condense_passage(
+                sop_id=scored.passage.sop_id,
+                passage_id=scored.passage.passage_id,
+                clause_no=scored.passage.clause_no,
+                source_text=scored.passage.text,
+            )
+            for scored in retrieval_outcome.passages
+        )
+
+    def verify_draft_advice(
+        self,
+        sop_id: str,
+        passage_id: str,
+        clause_no: str,
+        draft_text: str,
+        retrieval_outcome: RetrievalOutcome,
+    ) -> CondensedAdvice:
+        """Check a chemist's hand-written condensation against the current retrieval source text."""
+        scored = retrieval_outcome.to_citation_pool().get(passage_id)
+        if scored is None or scored.passage.sop_id != sop_id:
+            raise KeyError(f"引文段落 {passage_id} 不在当前检索命中池中，禁止凭外部副本核验")
+        return audit_draft_condensation(
+            sop_id=sop_id,
+            passage_id=passage_id,
+            clause_no=clause_no,
+            draft_text=draft_text,
+            source_text=scored.passage.text,
         )

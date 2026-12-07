@@ -61,3 +61,26 @@
 
 - **化学实体归一化映射**：`Cl₂ -> Cl2`、`NaClO`、`NH₂Cl -> NH2Cl`、`NH₃-N -> NH3-N`、`O₃ -> O3`、`BrO₃⁻ -> BrO3-`、`ClO₂ -> ClO2`、`ClO₂⁻ -> ClO2-`、`PAC`
 - **处置单状态**：`DISPOSAL_ISSUED`（通过忠实度核验并签发）、`OOD_REJECTED`（非水厂问询拒识）、`EMPTY_CANDIDATES`（权限/时间窗裁剪后无候选）、`NO_MATCH`（域内无匹配条款）、`QUOTE_AUDIT_BLOCKED`（引文越权或数值偏移被阻断）
+
+## 3. 引文审计违规码（`quote_fidelity_auditor`）
+
+审计只以**本次检索命中池中的条款原文**为核验基准，处置单逐句产出以下稳定违规码（凭证字段 `audit_verdict_codes`）：
+
+| 违规码 | 触发条件 |
+| :--- | :--- |
+| `CROSS_PLANT_OR_ACL_LEAK` | 跨水厂或越权车间引文；即使该外部 SOP 已过期，仍优先判为越权并写入台账 |
+| `DEPRECATED_OR_EXPIRED_LEAK` | 引用已作废或未生效（半开区间 `[valid_from, valid_to)` 之外）规程 |
+| `UNGROUNDED_PASSAGE_ID` | 引文 `passage_id` 不在本次检索命中池中（禁止凭外部副本核验） |
+| `DIRECTION_REVERSAL` | 比较方向反转，如原文 `低于 0.40` 被改写为 `高于 0.40`（`低于/小于/不超过` 为 LOW，`高于/大于/超过/不低于` 为 HIGH） |
+| `UNIT_MISMATCH` | 同一数值的工程单位被替换（`mg/L -> NTU`）或单位被整体丢弃 |
+| `PROHIBITION_DROP` | 漏掉原文禁令（`严禁` / `禁止` / `不得` / `不准` / `切勿` / `请勿`） |
+| `RANGE_ENDPOINT_DROP` | 数值区间只引一端，缺少下限或上限（少引一端即核验失败） |
+| `RANGE_ENDPOINT_REVERSAL` | 区间上下限顺序颠倒 |
+| `FIDELITY_OR_NUMERIC_DRIFT` | 二元组相似度或数值对齐率（阈值 0.999）不足的兜底漂移 |
+| `OK` | 引文与原条款数值、单位、方向与语义一致 |
+
+## 4. 值班缩简建议（`duty_advice`）
+
+- `safe_condense_passage` 仅删除话语性填充（如废止声明），保留全部数值端点、工程单位、比较方向与禁令。
+- 缩简结果经同一套结构守卫核验；任一条件丢失或存疑时，`is_full_text_fallback=true`，输出**带 `[sop_id|条款号]` 锚点的完整原文**，并在 `fallback_reasons` 记录原因码（如 `RANGE_ENDPOINT_DROP`、`NUMERIC_CONTENT_LOST`）。
+- 处置凭证新增 `audit_verdict_codes` 与 `blocked_reason` 字段，随 SQLite WAL 台账与原子 JSON 导出持久化。

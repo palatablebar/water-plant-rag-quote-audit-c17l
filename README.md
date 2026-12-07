@@ -11,7 +11,7 @@
 - `src/water_plant_rag/plant_zone_acl_filter/`：水厂与净水车间/加药间权限前置裁剪与工艺库 `config_hash` 校验
 - `src/water_plant_rag/sop_effective_timeline/`：半开生效区间 `[valid_from, valid_to)` 过滤、重叠时间窗冲突校验与版本绑定
 - `src/water_plant_rag/turbidity_passage_finder/`：BM25 + 字符/词向量混合检索、max-shift Softmax、空检索安全返回与自由能 OOD 拒识
-- `src/water_plant_rag/quote_fidelity_auditor/`：处置单逐句引文忠实度核对与作废/跨厂引文阻断
+- `src/water_plant_rag/quote_fidelity_auditor/`：处置单逐句引文忠实度核对、结构守卫（方向反转/单位错用/禁令遗漏/区间端点对齐）、作废与跨厂引文阻断，以及存疑回退完整原文的值班缩简建议
 - `src/water_plant_rag/water_sop_registry_db/`：SOP 版本发布、废止、回滚与 `config_hash` 多模块广播
 - `src/water_plant_rag/water_rag_evidence/`：处置单溯源台账、拦截凭证与原子 JSON 导出
 - `configs/`：`water_plant_defaults.json` 与 `water_plant_policies.json`

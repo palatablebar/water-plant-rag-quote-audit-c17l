@@ -42,6 +42,7 @@ class SentenceAuditVerdict:
     passed: bool
     violation_code: str
     violation_detail: str
+    violation_codes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
